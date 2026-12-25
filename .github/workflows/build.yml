@@ -11,31 +11,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
+      - name: Install packages
+        run: npm install
 
-      - name: Install Capacitor
-        run: |
-          npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
+      - name: Build web
+        run: npm run build --if-present
 
-      - name: Prepare web files
-        run: |
-          mkdir -p www
-          cp index.html www/index.html
-          npx cap init Y-Studio com.example.ystudio --web-dir=www
-          npx cap add android
-          npx cap sync android
+      - name: Sync Capacitor
+        run: npx cap sync android
 
-      - name: Add permissions
+      - name: Fix Filesystem Kotlin error
         run: |
-          sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path('node_modules/@capacitor/filesystem/android/build.gradle')
+          t = p.read_text()
+          t = re.sub(r'kotlin\s*\{[^}]*\}', '', t)
+          p.write_text(t)
+          PY
 
       - name: Build APK
         run: |
@@ -45,5 +47,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Y-Studio
+          name: Y-Studio-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
