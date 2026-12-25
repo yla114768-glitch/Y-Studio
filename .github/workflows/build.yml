@@ -31,6 +31,66 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Add downloads saver
+        run: |
+          mkdir -p android/app/src/main/java/com/example/ystudio
+          cat > android/app/src/main/java/com/example/ystudio/DownloadsPlugin.java <<'JAVA'
+          package com.example.ystudio;
+          import android.content.ContentValues;
+          import android.os.Build;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import com.getcapacitor.Plugin;
+          import com.getcapacitor.PluginCall;
+          import com.getcapacitor.PluginMethod;
+          import com.getcapacitor.annotation.CapacitorPlugin;
+          import java.io.OutputStream;
+          @CapacitorPlugin(name = "Downloads")
+          public class DownloadsPlugin extends Plugin {
+              @PluginMethod
+              public void save(PluginCall call) {
+                  try {
+                      String name = call.getString("name");
+                      String base64 = call.getString("base64");
+                      String mime = call.getString("mime");
+                      byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                      ContentValues values = new ContentValues();
+                      values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                      values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                      if (Build.VERSION.SDK_INT >= 29) {
+                          values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Y-Studio");
+                          values.put(MediaStore.Downloads.IS_PENDING, 1);
+                      }
+                      android.net.Uri uri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                      OutputStream out = getContext().getContentResolver().openOutputStream(uri);
+                      out.write(bytes);
+                      out.close();
+                      if (Build.VERSION.SDK_INT >= 29) {
+                          values.clear();
+                          values.put(MediaStore.Downloads.IS_PENDING, 0);
+                          getContext().getContentResolver().update(uri, values, null, null);
+                      }
+                      call.resolve();
+                  } catch (Exception e) {
+                      call.reject(e.getMessage());
+                  }
+              }
+          }
+          JAVA
+          cat > android/app/src/main/java/com/example/ystudio/MainActivity.java <<'JAVA'
+          package com.example.ystudio;
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  registerPlugin(DownloadsPlugin.class);
+                  super.onCreate(savedInstanceState);
+              }
+          }
+          JAVA
+
       - name: Add microphone permission
         run: |
           sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application|' android/app/src/main/AndroidManifest.xml
