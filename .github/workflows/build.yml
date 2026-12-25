@@ -20,14 +20,16 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install packages
-        run: npm install
-
-      - name: Build web
-        run: npm run build --if-present
-
-      - name: Sync Capacitor
-        run: npx cap sync android
+      - name: Create Capacitor project
+        run: |
+          npm init -y
+          npm install @capacitor/core @capacitor/android @capacitor/filesystem @capacitor/share
+          npm install -D @capacitor/cli
+          mkdir -p www
+          cp index.html www/index.html
+          npx cap init Y-Studio com.example.ystudio --web-dir=www
+          npx cap add android
+          npx cap sync android
 
       - name: Fix Filesystem Kotlin error
         run: |
