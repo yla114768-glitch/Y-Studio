@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>استوديو الدبلجة</title>
+<style>
+ body{margin:0;background:#14141c;color:#fff;font-family:sans-serif;padding:14px}
+ h2{text-align:center;margin:6px 0 14px}
+ video{width:100%;max-height:50vh;background:#000;border-radius:16px}
+ .card{background:#1f1f2b;border-radius:16px;padding:14px;margin-top:12px}
+ button{border:0;border-radius:12px;padding:13px 16px;font-size:15px;font-weight:bold;margin:4px}
+ #pick{background:#f1c40f}
+ #pickMusic{background:#9b59b6;color:#fff}
+ #pickVoice{background:#16a085;color:#fff}
+ #rec{background:#e74c3c;color:#fff}
+ #pause{background:#e67e22;color:#fff}
+ #finish{background:#2980b9;color:#fff}
+ #save{background:#27ae60;color:#fff}
+ #nextLine{background:#f39c12;width:calc(100% - 8px);margin-top:8px}
+ button:disabled{opacity:.35}
+ label{display:block;margin-top:12px;font-size:14px}
+ input[type=range]{width:100%}
+ #status{text-align:center;font-weight:bold;min-height:24px;color:#f1c40f;margin-top:8px}
+ #count{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:110px;font-weight:bold;background:#000a;z-index:9}
+ textarea{width:100%;height:80px;border-radius:12px;border:0;padding:10px;font-size:16px;box-sizing:border-box}
+ #line{background:#000;border-radius:12px;padding:12px;text-align:center;font-size:20px;font-weight:bold;min-height:30px;margin-top:10px}
+ .hint{font-size:13px;color:#bbb;line-height:1.7}
+</style>
+</head>
+<body>
+<h2>🎙️ استوديو الدبلجة</h2>
+
+<video id="video" playsinline></video>
+<audio id="music" loop></audio>
+<audio id="voice"></audio>
+<div id="status">اختار فيديو الأول</div>
+
+<div class="card">
+ <input type="file" id="file" accept="video/*" hidden>
+ <input type="file" id="musicFile" accept="audio/*" hidden>
+ <input type="file" id="voiceFile" accept="audio/*" hidden>
+
+ <button id="pick">📁 اختار فيديو</button>
+ <button id="pickVoice">🗣️ صوت من الجهاز</button>
+ <button id="pickMusic">🎵 موسيقى خلفية</button><br>
+ <button id="rec" disabled>🔴 ابدأ التسجيل</button>
+ <button id="pause" disabled>⏸ إيقاف مؤقت</button>
+ <button id="finish" disabled>⏹ إنهاء</button>
+ <button id="save" disabled>💾 حفظ الفيديو</button>
+
+ <label>صوت الفيديو الأصلي: <span id="v1">20%</span></label>
+ <input type="range" id="origVol" min="0" max="100" value="20">
+
+ <label>الصوت اللي من الجهاز: <span id="v4">100%</span></label>
+ <input type="range" id="voiceVol" min="0" max="150" value="100">
+
+ <label>صوتك انت من المايك: <span id="v2">100%</span></label>
+ <input type="range" id="micVol" min="0" max="150" value="100">
+
+ <label>صوت الموسيقى: <span id="v3">30%</span></label>
+ <input type="range" id="musicVol" min="0" max="100" value="30">
+
+ <label>الصوت يبدأ بعد كام ثانية من الفيديو: <span id="v5">0</span></label>
+ <input type="range" id="voiceDelay" min="0" max="30" value="0">
+
+ <p class="hint">البس سماعة عشان صوت الفيديو ميدخلش في المايك. لو هتستخدم صوت جاهز من الجهاز ومش هتتكلم، نزل صوت المايك لصفر. الإيقاف المؤقت بيوقف كل حاجة وتكمل من نفس اللحظة.</p>
+</div>
+
+<div class="card">
+ <b>الحوار، كل سطر لوحده:</b>
+ <textarea id="script">أخيرًا جيتي، أنا مستني من بدري
+معلش، الطريق كان زحمة أوي
+ولا يهمك، تحبي تطلبي ايه؟</textarea>
+ <div id="line">السطر اللي عليك هيظهر هنا وانت بتسجل</div>
+ <button id="nextLine">➡️ السطر اللي بعده</button>
+</div>
+
+<div class="card">
+ <b>النتيجة قبل الحفظ:</b>
+ <video id="result" controls playsinline style="margin-top:10px"></video>
+</div>
+
+<div id="count">3</div>
+
+<script>
+const video=document.getElementById("video");
+const music=document.getElementById("music");
+const voice=document.getElementById("voice");
+const statusEl=document.getElementById("status");
+const result=document.getElementById("result");
+
+let recorder, chunks=[], finalBlob=null, micStream=null, micSource=null;
+let audioCtx=null, dest=null, vGain, mGain, muGain, voGain, li=0, lines=[], voiceTimer=null;
+
+pick.onclick=()=>file.click();
+pickMusic.onclick=()=>musicFile.click();
+pickVoice.onclick=()=>voiceFile.click();
+
+file.onchange=()=>{
+ if(!file.files[0]) return;
+ video.src=URL.createObjectURL(file.files[0]);
+ rec.disabled=false;
+ statusEl.textContent="الفيديو جاهز، اختار صوت أو دوس ابدأ التسجيل";
+};
+
+musicFile.onchange=()=>{
+ if(!musicFile.files[0]) return;
+ music.src=URL.createObjectURL(musicFile.files[0]);
+ statusEl.textContent="الموسيقى جاهزة وهتشتغل مع التسجيل";
+};
+
+voiceFile.onchange=()=>{
+ if(!voiceFile.files[0]) return;
+ voice.src=URL.createObjectURL(voiceFile.files[0]);
+ statusEl.textContent="الصوت جاهز: "+voiceFile.files[0].name;
+};
+
+origVol.oninput=e=>{v1.textContent=e.target.value+"%"; if(vGain)vGain.gain.value=e.target.value/100;}
+micVol.oninput=e=>{v2.textContent=e.target.value+"%"; if(mGain)mGain.gain.value=e.target.value/100;}
+musicVol.oninput=e=>{v3.textContent=e.target.value+"%"; if(muGain)muGain.gain.value=e.target.value/100;}
+voiceVol.oninput=e=>{v4.textContent=e.target.value+"%"; if(voGain)voGain.gain.value=e.target.value/100;}
+voiceDelay.oninput=e=>{v5.textContent=e.target.value;}
+
+function setupAudio(){
+ if(audioCtx) return;
+ audioCtx=new AudioContext();
+ dest=audioCtx.createMediaStreamDestination();
+
+ vGain=audioCtx.createGain(); vGain.gain.value=origVol.value/100;
+ audioCtx.createMediaElementSource(video).connect(vGain);
+ vGain.connect(dest); vGain.connect(audioCtx.destination);
+
+ muGain=audioCtx.createGain(); muGain.gain.value=musicVol.value/100;
+ audioCtx.createMediaElementSource(music).connect(muGain);
+ muGain.connect(dest); muGain.connect(audioCtx.destination);
+
+ voGain=audioCtx.createGain(); voGain.gain.value=voiceVol.value/100;
+ audioCtx.createMediaElementSource(voice).connect(voGain);
+ voGain.connect(dest); voGain.connect(audioCtx.destination);
+
+ mGain=audioCtx.createGain(); mGain.gain.value=micVol.value/100;
+ mGain.connect(dest);
+}
+
+function startLines(){
+ lines=script.value.split("\n").filter(x=>x.trim());
+ li=0;
+ line.textContent=lines[0]||"مفيش حوار";
+}
+
+nextLine.onclick=()=>{
+ li++;
+ line.textContent=lines[li]||"✅ خلص الحوار";
+};
+
+function playVoice(){
+ if(!voice.src) return;
+ clearTimeout(voiceTimer);
+ voiceTimer=setTimeout(()=>voice.play(), voiceDelay.value*1000);
+}
+
+rec.onclick=async()=>{
+ try{
+  if(!micStream || !micStream.active){
+    micStream=await navigator.mediaDevices.getUserMedia({audio:true});
+  }
+  setupAudio();
+  await audioCtx.resume();
+
+  if(micSource) micSource.disconnect();
+  micSource=audioCtx.createMediaStreamSource(micStream);
+  micSource.connect(mGain);
+
+  const count=document.getElementById("count");
+  count.style.display="flex";
+  for(let n=3;n>=1;n--){
+    count.textContent=n;
+    await new Promise(r=>setTimeout(r,800));
+  }
+  count.style.display="none";
+
+  const stream=video.captureStream ? video.captureStream() : video.mozCaptureStream();
+  const mixed=new MediaStream([
+    ...stream.getVideoTracks(),
+    ...dest.stream.getAudioTracks()
+  ]);
+
+  chunks=[]; finalBlob=null; save.disabled=true;
+
+  let type=MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4" : "video/webm";
+  recorder=new MediaRecorder(mixed,{mimeType:type});
+  recorder.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+  recorder.onstop=()=>{
+    finalBlob=new Blob(chunks,{type:type});
+    result.src=URL.createObjectURL(finalBlob);
+    save.disabled=false;
+    statusEl.textContent="خلص التسجيل، شوف النتيجة ولو عجبتك دوس حفظ";
+  };
+
+  video.currentTime=0;
+  if(music.src) music.currentTime=0;
+  if(voice.src) voice.currentTime=0;
+  await video.play();
+  if(music.src) music.play();
+  playVoice();
+  recorder.start();
+
+  rec.disabled=true; pause.disabled=false; finish.disabled=false;
+  pause.textContent="⏸ إيقاف مؤقت";
+  statusEl.textContent="🔴 بيسجل دلوقتي";
+  startLines();
+
+  video.onended=()=>{ if(recorder.state!=="inactive") finishRec(); };
+ }catch(err){
+  statusEl.textContent="المايك مش شغال، اسمح للمتصفح يستخدمه وجرب تاني";
+ }
+};
+
+pause.onclick=()=>{
+ if(!recorder) return;
+ if(recorder.state==="recording"){
+   recorder.pause();
+   video.pause(); music.pause(); voice.pause();
+   clearTimeout(voiceTimer);
+   pause.textContent="▶️ كمّل التسجيل";
+   statusEl.textContent="⏸ واقف مؤقتًا، كل حاجة واقفة";
+ }else if(recorder.state==="paused"){
+   recorder.resume();
+   video.play();
+   if(music.src) music.play();
+   if(voice.src && voice.currentTime>0) voice.play(); else playVoice();
+   pause.textContent="⏸ إيقاف مؤقت";
+   statusEl.textContent="🔴 كملنا تسجيل";
+ }
+};
+
+function finishRec(){
+ if(recorder && recorder.state!=="inactive") recorder.stop();
+ video.pause(); music.pause(); voice.pause();
+ clearTimeout(voiceTimer);
+ rec.disabled=false; pause.disabled=true; finish.disabled=true;
+}
+finish.onclick=finishRec;
+
+save.onclick=()=>{
+ if(!finalBlob) return;
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(finalBlob);
+ a.download=finalBlob.type.includes("mp4") ? "dubbed-video.mp4" : "dubbed-video.webm";
+ a.click();
+ statusEl.textContent="اتحفظ، هتلاقيه في التنزيلات";
+};
+</script>
+</body>
+</html>
