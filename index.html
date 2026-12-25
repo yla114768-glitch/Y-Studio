@@ -245,7 +245,8 @@ finish.onclick=finishRec;
 
 save.onclick=async()=>{
  if(!finalBlob) return;
- const name=finalBlob.type.includes("mp4") ? "dubbed-video.mp4" : "dubbed-video.webm";
+ const ext=finalBlob.type.includes("mp4") ? "mp4" : "webm";
+ const name="dubbed-video-"+Date.now()+"."+ext;
  statusEl.textContent="بيحفظ...";
  try{
   if(window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.Filesystem){
@@ -255,17 +256,13 @@ save.onclick=async()=>{
       reader.onerror=reject;
       reader.readAsDataURL(finalBlob);
     });
-    const written=await Capacitor.Plugins.Filesystem.writeFile({
-      path:"Y-Studio/"+name,
+    await Capacitor.Plugins.Filesystem.writeFile({
+      path:"Download/Y-Studio/"+name,
       data:base64,
-      directory:"DOCUMENTS",
+      directory:"EXTERNAL_STORAGE",
       recursive:true
     });
-    statusEl.textContent="اتحفظ، اختار تحفظه فين من القايمة";
-    await Capacitor.Plugins.Share.share({
-      title:"الفيديو المدبلج",
-      files:[written.uri]
-    });
+    statusEl.textContent="✅ اتحفظ في التنزيلات، فولدر Y-Studio";
   }else{
     const a=document.createElement("a");
     a.href=URL.createObjectURL(finalBlob);
