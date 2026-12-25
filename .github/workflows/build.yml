@@ -31,6 +31,11 @@ jobs:
           npx cap add android
           npx cap sync android
 
+      - name: Add microphone permission
+        run: |
+          sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          grep RECORD_AUDIO android/app/src/main/AndroidManifest.xml
+
       - name: Fix Filesystem Kotlin error
         run: |
           python3 - <<'PY'
