@@ -188,7 +188,7 @@ rec.onclick=async()=>{
 
   chunks=[]; finalBlob=null; save.disabled=true;
 
-  let type=MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4" : "video/webm";
+  let type=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4;codecs=avc1,mp4a.40.2","video/mp4","video/webm"].find(t=>MediaRecorder.isTypeSupported(t)) || "video/webm";
   recorder=new MediaRecorder(mixed,{mimeType:type});
   recorder.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
   recorder.onstop=()=>{
@@ -258,7 +258,7 @@ save.onclick=async()=>{
   await Capacitor.Plugins.Downloads.save({
     name:name,
     base64:base64,
-    mime:finalBlob.type
+    mime:ext==="mp4" ? "video/mp4" : "video/webm"
   });
   statusEl.textContent="✅ اتحفظ في التنزيلات، فولدر Y-Studio";
  }catch(err){
