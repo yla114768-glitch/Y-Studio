@@ -251,7 +251,7 @@ save.onclick=async()=>{
  try{
   const base64=await new Promise((resolve,reject)=>{
     const reader=new FileReader();
-    reader.onload=()=>resolve(reader.result.split(",")[1]);
+    reader.onload=()=>resolve(reader.result.split(";base64,")[1]);
     reader.onerror=reject;
     reader.readAsDataURL(finalBlob);
   });
